@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>竞品短剧情报看板 · Competitive Short Drama Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --ink: #1b2436;
+    --muted: #6b7690;
+    --line: #e6eaf2;
+    --brand: #3b5bdb;
+    --brand-soft: #edf1ff;
+    --red: #e5484d;
+    --green: #12a594;
+    --purple: #7950f2;
+    --amber: #f59f00;
+    --shadow: 0 1px 2px rgba(24,39,75,.04), 0 8px 24px rgba(24,39,75,.05);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1600px; margin: 0 auto; padding: 22px 28px 40px; }
+
+  /* ---------- header ---------- */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px; flex: none;
+    background: linear-gradient(135deg, #3b5bdb, #7048e8);
+    color: #fff; display: grid; place-items: center;
+    font-weight: 800; font-size: 20px; letter-spacing: -1px;
+    box-shadow: 0 6px 16px rgba(59,91,219,.28);
+  }
+  .brand h1 { font-size: 20px; margin: 0 0 3px; letter-spacing: -.3px; }
+  .brand p { margin: 0; color: var(--muted); font-size: 12px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .stamp { color: var(--muted); font-size: 12px; text-align: right; line-height: 1.5; }
+  .stamp b { color: var(--ink); font-weight: 600; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    padding: 9px 14px; border-radius: 9px; cursor: pointer; font-size: 13px;
+    display: inline-flex; align-items: center; gap: 7px; transition: .15s;
+    font-family: inherit;
+  }
+  .btn:hover { border-color: #c8d2e8; background: #fbfcff; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 4px 12px rgba(59,91,219,.2); }
+  .btn.primary:hover { background: #304bc0; }
+  .btn svg { width: 15px; height: 15px; }
+  .banner {
+    display: none; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: #fff8e6; border: 1px solid #ffe3a3; color: #8a5b00;
+    padding: 10px 16px; border-radius: 10px; margin-bottom: 16px; font-size: 13px;
+  }
+  .banner.show { display: flex; }
+  .banner .btn { padding: 5px 10px; font-size: 12px; }
+
+  /* ---------- filters ---------- */
+  .filters {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 18px;
+    display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap;
+  }
+  .fgroup { display: flex; flex-direction: column; gap: 6px; min-width: 148px; flex: 1 1 148px; }
+  .fgroup.search { flex: 1.7 1 260px; }
+  .fgroup label { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: .3px; }
+  select, input[type="text"] {
+    width: 100%; height: 37px; padding: 0 11px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fbfcfe; color: var(--ink); font-family: inherit; font-size: 13px;
+    outline: none; transition: .15s;
+  }
+  select:focus, input[type="text"]:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 3px rgba(59,91,219,.09); }
+  .search-box { position: relative; }
+  .search-box input { padding-left: 34px; padding-right: 30px; }
+  .search-box svg { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; color: #9aa5bd; }
+  .clear-search { position: absolute; right: 8px; top: 8px; border: 0; background: transparent; color: #9aa5bd; cursor: pointer; font-size: 17px; line-height: 1; padding: 2px 4px; display: none; }
+  .clear-search.show { display: block; }
+  .filter-count { color: var(--muted); font-size: 12px; white-space: nowrap; padding-bottom: 10px; }
+  .filter-count b { color: var(--brand); font-weight: 700; }
+
+  /* ---------- KPI ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 18px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 18px 20px; position: relative; overflow: hidden;
+  }
+  .kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+  .kpi-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .kpi-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .kpi-icon svg { width: 16px; height: 16px; }
+  .kpi-val { font-size: 30px; font-weight: 750; letter-spacing: -1px; margin: 10px 0 4px; line-height: 1.1; }
+  .kpi-val small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .kpi-sub { color: var(--muted); font-size: 11.5px; }
+
+  /* ---------- charts ---------- */
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 18px 18px 12px; min-width: 0;
+  }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .card-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .card-head p { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; }
+  .tag-unit { background: #f1f4fa; color: var(--muted); border-radius: 6px; padding: 4px 8px; font-size: 11px; white-space: nowrap; }
+  .chart { width: 100%; height: 310px; }
+  .chart.short { height: 280px; }
+  .split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6px; align-items: center; }
+  .split .chart { height: 280px; }
+  .audience-legend { padding: 0 6px 12px; font-size: 11.5px; color: var(--muted); }
+  .audience-legend div { display: flex; justify-content: space-between; padding: 3px 0; }
+  .audience-legend b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- table ---------- */
+  .table-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .table-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tabs { display: inline-flex; background: #f1f4fa; padding: 3px; border-radius: 9px; gap: 2px; }
+  .tab { border: 0; background: transparent; color: var(--muted); padding: 7px 14px; border-radius: 7px; cursor: pointer; font-size: 13px; font-family: inherit; font-weight: 600; }
+  .tab.active { background: #fff; color: var(--brand); box-shadow: 0 1px 4px rgba(24,39,75,.1); }
+  .table-tools { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .table-tools select { width: auto; height: 32px; font-size: 12px; }
+  .table-scroll { max-height: 520px; overflow: auto; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+  th {
+    position: sticky; top: 0; z-index: 2; background: #f8f9fc; color: var(--muted);
+    text-align: left; font-weight: 600; padding: 11px 12px; white-space: nowrap;
+    border-bottom: 1px solid var(--line); cursor: pointer; user-select: none;
+  }
+  th:hover { color: var(--brand); }
+  th .arrow { opacity: .45; font-size: 10px; margin-left: 3px; }
+  th.sorted .arrow { opacity: 1; color: var(--brand); }
+  td { padding: 11px 12px; border-bottom: 1px solid #f0f2f7; vertical-align: top; }
+  tbody tr.row { cursor: pointer; transition: background .12s; }
+  tbody tr.row:hover { background: #f7f9ff; }
+  tbody tr.row.open { background: #f2f5ff; }
+  .name-cell { font-weight: 600; color: var(--ink); max-width: 290px; line-height: 1.35; }
+  .name-cell .sub { display: block; font-weight: 400; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .chip { display: inline-block; padding: 2px 7px; border-radius: 5px; background: #f1f4fa; color: #59657e; font-size: 11px; margin: 1px 3px 1px 0; white-space: nowrap; }
+  .chip.hot { background: #fff0f0; color: #d6336c; font-weight: 700; }
+  .chip.plat { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  .chip.new { background: #e9f8f4; color: #0b8a78; font-weight: 600; }
+  .num { font-variant-numeric: tabular-nums; font-weight: 650; }
+  .muted { color: var(--muted); }
+  .detail-row td { background: #fafbff; border-bottom: 1px solid var(--line); padding: 0; }
+  .detail-box { padding: 16px 20px 18px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px 26px; }
+  .detail-box .full { grid-column: 1 / -1; }
+  .detail-box h4 { margin: 0 0 6px; font-size: 11px; color: var(--muted); letter-spacing: .4px; font-weight: 700; }
+  .detail-box p { margin: 0; font-size: 12.5px; line-height: 1.65; color: #374151; }
+  .detail-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: #4b5563; }
+  .detail-meta b { color: var(--ink); }
+  .empty { padding: 50px 20px; text-align: center; color: var(--muted); }
+  .foot { margin-top: 18px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+  .foot b { color: #4b5563; }
+
+  /* ---------- drop overlay ---------- */
+  .drop-overlay {
+    display: none; position: fixed; inset: 0; z-index: 99; background: rgba(25,35,60,.42);
+    place-items: center; backdrop-filter: blur(2px);
+  }
+  .drop-overlay.show { display: grid; }
+  .drop-inner {
+    background: #fff; border: 2px dashed var(--brand); border-radius: 18px;
+    padding: 48px 70px; color: var(--brand); font-size: 18px; font-weight: 700; text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,.18);
+  }
+  .drop-inner span { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 8px; }
+
+  @media (max-width: 1100px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .charts { grid-template-columns: 1fr; }
+    .split { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 16px 14px 30px; }
+    .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kpi { padding: 14px; }
+    .kpi-val { font-size: 24px; }
+    .filters { gap: 10px; }
+    .fgroup { min-width: 130px; }
+    .split { grid-template-columns: 1fr; }
+    .detail-box { grid-template-columns: 1fr; }
+    .stamp { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">D</div>
+      <div>
+        <h1>竞品短剧情报看板</h1>
+        <p>Competitive Short Drama Intelligence · 官网榜单 × 广大大买量</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="stamp" id="stamp"></div>
+      <button class="btn primary" id="importBtn" title="导入本地 Excel / CSV 临时预览，不修改 data.json">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        导入本地 Excel / CSV 临时预览
+      </button>
+      <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xls,.csv" multiple hidden />
+    </div>
+  </div>
+
+  <div class="banner" id="banner">
+    <span>⚠️ 当前为<b>本地临时预览</b>模式：展示的是刚导入的文件，未写入 <code>data.json</code>。</span>
+    <button class="btn" id="restoreBtn">恢复 data.json 数据</button>
+  </div>
+
+  <div class="filters">
+    <div class="fgroup"><label>平台</label><select id="fPlatform"></select></div>
+    <div class="fgroup"><label>体裁类型</label><select id="fGenre"></select></div>
+    <div class="fgroup"><label>男 / 女频</label><select id="fAudience"></select></div>
+    <div class="fgroup"><label>国家 / 地区</label><select id="fCountry"></select></div>
+    <div class="fgroup search">
+      <label>搜索剧名 / 标签 / 主题材</label>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="text" id="fSearch" placeholder="如：NetShort、隐藏身份、Mafia…" />
+        <button class="clear-search" id="clearSearch" title="清空">×</button>
+      </div>
+    </div>
+    <div class="filter-count">命中 <b id="hitCount">0</b> 部剧集</div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi" style="--accent:#3b5bdb;--accent-soft:#edf1ff">
+      <div class="kpi-head"><span>当前筛选 · 总剧集数</span><span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg></span></div>
+      <div class="kpi-val" id="kpiTotal">0<small>部</small></div>
+      <div class="kpi-sub" id="kpiTotalSub">按剧名去重后的唯一剧集</div>
+    </div>
+    <div class="kpi" style="--accent:#e5484d;--accent-soft:#fff0f0">
+      <div class="kpi-head"><span>百万级消耗剧集</span><span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span></div>
+      <div class="kpi-val" id="kpiMillion">0<small>部</small></div>
+      <div class="kpi-sub">消耗总额 ≥ 100 万</div>
+    </div>
+    <div class="kpi" style="--accent:#7950f2;--accent-soft:#f3efff">
+      <div class="kpi-head"><span>AI 仿真人占比</span><span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01M9 17h6"/></svg></span></div>
+      <div class="kpi-val" id="kpiAI">0<small>%</small></div>
+      <div class="kpi-sub" id="kpiAISub">AI仿真人 / 全部剧集</div>
+    </div>
+    <div class="kpi" style="--accent:#12a594;--accent-soft:#e9f8f4">
+      <div class="kpi-head"><span>本周官网新上榜</span><span class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span></div>
+      <div class="kpi-val" id="kpiNew">0<small>部</small></div>
+      <div class="kpi-sub">榜单表中「上周期是否出现 = 否」</div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="card">
+      <div class="card-head"><div><h3>高消耗剧集 Top 10</h3><p>悬浮查看题材与上线日期</p></div><span class="tag-unit">单位：万</span></div>
+      <div id="chartTop" class="chart"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h3>各平台体裁类型布局</h3><p>真人 vs AI仿真人 vs AI漫剧 · 按剧集数</p></div><span class="tag-unit">剧集数</span></div>
+      <div id="chartPlatform" class="chart"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h3>主题材消耗占比 & 男/女频对比</h3><p>消耗规模分布 · 单位：万</p></div><span class="tag-unit">消耗占比</span></div>
+      <div class="split">
+        <div id="chartTheme" class="chart"></div>
+        <div>
+          <div id="chartAudience" class="chart short"></div>
+          <div class="audience-legend" id="audienceLegend"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h3>国家 / 地区总消耗分布</h3><p>按买量表投放地区汇总 · 单位：万</p></div><span class="tag-unit">单位：万</span></div>
+      <div id="chartCountry" class="chart"></div>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-head">
+      <div class="tabs">
+        <button class="tab active" data-tab="buying">广大大买量表</button>
+        <button class="tab" data-tab="ranking">官网榜单表</button>
+      </div>
+      <div class="table-tools">
+        <span id="tableCount">0 条记录</span>
+        <select id="sortSelect" title="排序方式">
+          <option value="">默认排序</option>
+          <option value="consumption_desc">消耗总额 ↓</option>
+          <option value="consumption_asc">消耗总额 ↑</option>
+          <option value="episodes_desc">集数 ↓</option>
+          <option value="episodes_asc">集数 ↑</option>
+        </select>
+        <span>点击行展开详情</span>
+      </div>
+    </div>
+    <div class="table-scroll" id="tableScroll"><table id="detailTable"></table></div>
+  </div>
+
+  <div class="foot">
+    数据来源：<b id="srcRanking">—</b>（官网榜单） / <b id="srcBuying">—</b>（广大大买量） ·
+    生成时间：<b id="srcTime">—</b> ·
+    <b>双高爆款</b>：同一英文名（忽略大小写与首尾空格）同时出现在两张表中 ·
+    消耗总额单位为「万」，已去除原始 w 后缀；日期统一为 YYYY-MM-DD。
+  </div>
+</div>
+
+<div class="drop-overlay" id="dropOverlay"><div class="drop-inner">松开鼠标导入表格<span>支持 .xlsx / .xls / .csv，可同时拖入两张表</span></div></div>
+
+<script>
+/* ============================ 工具与清洗（与 update_data.py 规则一致） ============================ */
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const str = v => v === null || v === undefined ? '' : String(v).replace(/\u3000/g, ' ').trim();
+const keyOf = v => str(v).toLowerCase();
+const uniq = arr => [...new Set(arr.filter(Boolean))];
+
+const PLATFORM_MAP = {
+  netshort:'NetShort', reelshort:'ReelShort', 'reel short':'ReelShort', reelshorttv:'ReelShort',
+  dramabox:'DramaBox', shortmax:'ShortMax', goodshort:'GoodShort', moboshort:'MoboShort',
+  moboreels:'MoboReels', melolo:'Melolo', vibeshort:'VibeShort', flexshort:'FlexShort',
+  flickreel:'FlickReel', kalos:'Kalos', tiktok:'TikTok', kwai:'Kwai'
+};
+const GENRE_MAP = {
+  '真人':'真人','真人剧':'真人','真人短剧':'真人','live':'真人',
+  'ai仿真人':'AI仿真人','ai 仿真人':'AI仿真人','aisimulated':'AI仿真人',
+  'ai漫剧':'AI漫剧','ai 漫剧':'AI漫剧','aicomic':'AI漫剧'
+};
+const normPlatform = v => {
+  const raw = str(v), k = raw.toLowerCase().replace(/\s+/g, ' ');
+  return PLATFORM_MAP[k] || k.replace(/\b[a-z]/g, m => m.toUpperCase());
+};
+const normGenre = v => GENRE_MAP[str(v).toLowerCase()] || str(v);
+const splitTags = v => {
+  if (Array.isArray(v)) v = v.join(',');
+  return str(v).split(/[,，、;；|]/).map(x => x.trim()).filter(Boolean);
+};
+const parseMoney = v => {
+  const raw = str(v).toLowerCase().replace(/[,，]/g, '').replace(/w|万|\+/g, '').trim();
+  const m = raw.match(/-?\d+(?:\.\d+)?/);
+  return m ? parseFloat(m[0]) : 0;
+};
+const parseDate = v => {
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const raw = str(v);
+  const m = raw.match(/^(\d{2,4})[.\-/年](\d{1,2})[.\-/月](\d{1,2})/);
+  if (!m) return raw;
+  let y = +m[1]; if (y < 100) y += 2000;
+  const mo = +m[2], d = +m[3];
+  return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+};
+const parseBool = v => ['是','yes','true','1','y'].includes(str(v).toLowerCase());
+const parseIntNum = v => { const m = str(v).replace(/,/g,'').match(/\d+/); return m ? +m[0] : null; };
+const pick = (row, name) => {
+  const keys = Object.keys(row || {});
+  return keys.find(k => str(k) === name) || keys.find(k => str(k).includes(name)) || name;
+};
+const g = (row, name) => row?.[pick(row, name)] ?? '';
+
+function cleanRanking(row) {
+  return {
+    name: str(g(row,'英文名')), platform: normPlatform(g(row,'所属平台')),
+    listType: str(g(row,'榜单类型')), country: str(g(row,'国家/地区')),
+    genre: normGenre(g(row,'体裁类型')), audience: str(g(row,'男/女频')),
+    primaryTag: str(g(row,'一级标签')), tags: splitTags(g(row,'二级标签')),
+    status: str(g(row,'上线状态')), intro: str(g(row,'英文简介')),
+    episodes: parseIntNum(g(row,'集数')), paid: str(g(row,'付费集')),
+    isNew: !parseBool(g(row,'上周期是否出现')), releaseDate: '', theme: str(g(row,'一级标签')),
+    concept: '', money: parseMoney(g(row,'消耗总额')), dual: false
+  };
+}
+function cleanBuying(row) {
+  return {
+    name: str(g(row,'英文名')), platform: normPlatform(g(row,'上线平台')),
+    releaseDate: parseDate(g(row,'上线日期')), country: str(g(row,'国家/地区')),
+    genre: normGenre(g(row,'体裁类型')), audience: str(g(row,'男/女频')),
+    intro: str(g(row,'简介')), theme: str(g(row,'主题材')),
+    tags: splitTags(g(row,'二级标签')), concept: str(g(row,'核心高概念')),
+    status: str(g(row,'上线状态')), money: parseMoney(g(row,'消耗总额')),
+    hotFilter: str(g(row,'热门筛选')), episodes: parseIntNum(g(row,'集数')),
+    paid: str(g(row,'付费集')), listType: str(g(row,'榜单类型')),
+    isNew: parseBool(g(row,'上周期是否出现')), dual: false
+  };
+}
+function normalizePayload(payload) {
+  const ranking = (payload.ranking || []).map(cleanRanking).filter(x => x.name);
+  const buying = (payload.buying || []).map(cleanBuying).filter(x => x.name);
+  const rmap = new Map(), bmap = new Map();
+  ranking.forEach(x => { if (!rmap.has(keyOf(x.name))) rmap.set(keyOf(x.name), []); rmap.get(keyOf(x.name)).push(x); });
+  buying.forEach(x => { if (!bmap.has(keyOf(x.name))) bmap.set(keyOf(x.name), []); bmap.get(keyOf(x.name)).push(x); });
+  [...rmap.keys()].filter(k => bmap.has(k)).forEach(k => {
+    const r = rmap.get(k), b = bmap.get(k);
+    const total = b.reduce((s, x) => s + x.money, 0);
+    r.forEach(x => { x.dual = true; x.money = total; x.releaseDate = b[0].releaseDate; });
+    b.forEach(x => {
+      x.dual = true;
+      x.episodes = x.episodes ?? r[0].episodes;
+      x.paid = x.paid || r[0].paid;
+      x.isNew = x.isNew || r.some(y => y.isNew);
+    });
+  });
+  return { meta: payload.meta || {}, ranking, buying };
+}
+
+/* ============================ 状态 ============================ */
+let DATA = null;
+let localMode = false;
+let currentTab = 'buying';
+let sortState = { field: '', dir: 'desc' };
+let openRow = null;
+const charts = {};
+const PLAT_COLORS = ['#3b5bdb','#7950f2','#12a594','#f59f00','#e5484d','#0ca678','#4263eb','#d6336c','#7048e8','#087f5b','#e8590c','#1c7ed6'];
+const platformColor = p => {
+  const all = uniq([...(DATA?.ranking||[]).map(x=>x.platform), ...(DATA?.buying||[]).map(x=>x.platform)]).sort();
+  const i = all.indexOf(p);
+  return i < 0 ? '#868e96' : PLAT_COLORS[i % PLAT_COLORS.length];
+};
+const axisBase = { axisLine: { lineStyle: { color: '#e6eaf2' } }, axisLabel: { color: '#7b869c', fontSize: 11 } };
+
+/* ============================ 初始化 ============================ */
+async function loadData() {
+  try {
+    const res = await fetch('data.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    DATA = normalizePayload(await res.json());
+    localMode = false;
+    $('banner').classList.remove('show');
+    boot();
+  } catch (e) {
+    document.querySelector('.wrap').innerHTML =
+      '<div class="card" style="padding:40px"><h3>无法加载 data.json</h3>' +
+      '<p class="muted">请通过本地 HTTP 服务打开本页（例如在本目录运行 <code>python3 -m http.server 8080</code>，再访问 http://localhost:8080），' +
+      '不要直接双击 HTML 文件。错误信息：' + esc(e.message) + '</p></div>';
+  }
+}
+function boot() {
+  const m = DATA.meta || {};
+  $('stamp').innerHTML = `<b>${esc(m.generated_at || '')}</b><br>榜单 ${esc(m.ranking_rows || DATA.ranking.length)} 条 / 买量 ${esc(m.buying_rows || DATA.buying.length)} 条`;
+  $('srcRanking').textContent = m.ranking_source || '—';
+  $('srcBuying').textContent = m.buying_source || '—';
+  $('srcTime').textContent = m.generated_at || '—';
+  fillFilters();
+  renderAll();
+}
+function fillFilters() {
+  const opts = (arr) => ['<option value="">全部</option>', ...arr.map(v => `<option value="${esc(v)}">${esc(v)}</option>`)].join('');
+  const rankPlat = [...new Set(DATA.ranking.map(x => x.platform))];
+  const buyPlat = [...new Set(DATA.buying.map(x => x.platform))];
+  $('fPlatform').innerHTML = opts(uniq([...rankPlat, ...buyPlat]).sort());
+  $('fGenre').innerHTML = opts(uniq([...DATA.ranking, ...DATA.buying].map(x => x.genre)).sort());
+  $('fAudience').innerHTML = opts(uniq([...DATA.ranking, ...DATA.buying].map(x => x.audience)).sort());
+  const countries = uniq([...DATA.ranking, ...DATA.buying].map(x => x.country));
+  $('fCountry').innerHTML = opts(countries.sort((a, b) => countRows(x => x.country === b) - countRows(x => x.country === a)));
+}
+const countRows = fn => [...DATA.ranking, ...DATA.buying].filter(fn).length;
+
+/* ============================ 筛选与合并 ============================ */
+function rowMatch(row) {
+  const p = $('fPlatform').value, ge = $('fGenre').value, au = $('fAudience').value, co = $('fCountry').value;
+  const q = keyOf($('fSearch').value);
+  if (p && row.platform !== p) return false;
+  if (ge && row.genre !== ge) return false;
+  if (au && row.audience !== au) return false;
+  if (co && row.country !== co) return false;
+  if (q) {
+    const hay = [row.name, row.theme, row.primaryTag, ...(row.tags || []), row.intro].join(' ').toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+function mergeDramas(ranking, buying) {
+  const map = new Map();
+  const ensure = (k, name) => {
+    if (!map.has(k)) map.set(k, { key: k, name, platform:'', genre:'', audience:'', country:'',
+      money:0, releaseDate:'', theme:'', tags:[], intro:'', concept:'', episodes:null, paid:'',
+      isNew:false, inRanking:false, inBuying:false });
+    return map.get(k);
+  };
+  ranking.forEach(r => {
+    const u = ensure(keyOf(r.name), r.name);
+    u.inRanking = true;
+    u.platform ||= r.platform; u.genre ||= r.genre; u.audience ||= r.audience;
+    u.country ||= r.country; u.theme ||= r.theme; u.tags = uniq([...u.tags, ...r.tags]);
+    u.intro ||= r.intro; u.episodes ??= r.episodes; u.paid ||= r.paid;
+    u.isNew = u.isNew || r.isNew;
+  });
+  buying.forEach(b => {
+    const u = ensure(keyOf(b.name), b.name);
+    u.inBuying = true;
+    u.platform = b.platform || u.platform; u.genre ||= b.genre; u.audience ||= b.audience;
+    u.country ||= b.country; u.theme ||= b.theme; u.tags = uniq([...u.tags, ...b.tags]);
+    u.intro ||= b.intro; u.concept ||= b.concept; u.releaseDate ||= b.releaseDate;
+    u.money += b.money; u.episodes ??= b.episodes; u.paid ||= b.paid;
+  });
+  map.forEach(u => u.dual = u.inRanking && u.inBuying);
+  return [...map.values()];
+}
+let FR = [], FB = [], U = [];
+function renderAll() {
+  FR = DATA.ranking.filter(rowMatch);
+  FB = DATA.buying.filter(rowMatch);
+  U = mergeDramas(FR, FB);
+  $('hitCount').textContent = U.length;
+  renderKPIs();
+  renderCharts();
+  renderTable();
+}
+
+/* ============================ 指标卡 ============================ */
+function renderKPIs() {
+  $('kpiTotal').innerHTML = U.length + '<small>部</small>';
+  $('kpiTotalSub').textContent = `榜单 ${FR.length} 条 / 买量 ${FB.length} 条记录`;
+  $('kpiMillion').innerHTML = U.filter(x => x.money >= 100).length + '<small>部</small>';
+  const ai = U.filter(x => x.genre === 'AI仿真人').length;
+  $('kpiAI').innerHTML = (U.length ? (ai / U.length * 100).toFixed(1) : '0.0') + '<small>%</small>';
+  $('kpiAISub').textContent = `${ai} / ${U.length} 部 · AI仿真人`;
+  $('kpiNew').innerHTML = uniq(FR.filter(x => x.isNew).map(x => keyOf(x.name))).length + '<small>部</small>';
+}
+
+/* ============================ 图表 ============================ */
+function initChart(id) {
+  if (!charts[id]) charts[id] = echarts.init($(id), null, { renderer: 'canvas' });
+  return charts[id];
+}
+function groupSum(rows, field) {
+  const m = new Map();
+  rows.forEach(r => { const k = str(r[field]) || '未分类'; m.set(k, (m.get(k) || 0) + r.money); });
+  return [...m].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+}
+function renderCharts() {
+  if (typeof echarts === 'undefined') return;
+  renderTop10(); renderPlatform(); renderThemeAudience(); renderCountry();
+}
+function renderTop10() {
+  const m = new Map();
+  FB.forEach(b => {
+    const k = keyOf(b.name);
+    if (!m.has(k)) m.set(k, { name: b.name, money: 0, platform: b.platform, genre: b.genre, theme: b.theme, date: b.releaseDate });
+    const x = m.get(k); x.money += b.money; x.platform = b.platform || x.platform;
+    x.genre ||= b.genre; x.theme ||= b.theme; x.date ||= b.releaseDate;
+  });
+  const top = [...m.values()].sort((a, b) => b.money - a.money).slice(0, 10).reverse();
+  initChart('chartTop').setOption({
+    animationDuration: 550,
+    grid: { left: 8, right: 66, top: 12, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: 'item', backgroundColor: '#fff', borderColor: '#e6eaf2', borderWidth: 1,
+      textStyle: { color: '#1b2436', fontSize: 12 },
+      formatter: p => {
+        const d = top[p.dataIndex];
+        return `<b>${esc(d.name)}</b><br/>平台：${esc(d.platform)}<br/>题材：${esc(d.genre)} · ${esc(d.theme)}<br/>上线日期：${esc(d.date || '—')}<br/>消耗总额：<b style="color:${platformColor(d.platform)}">${d.money.toFixed(0)} 万</b>`;
+      }
+    },
+    xAxis: { type: 'value', ...axisBase, splitLine: { lineStyle: { color: '#f0f2f7' } }, axisLabel: { ...axisBase.axisLabel, formatter: v => v >= 1000 ? (v/1000).toFixed(1) + 'k' : v } },
+    yAxis: { type: 'category', data: top.map(x => x.name), ...axisBase, axisLabel: { ...axisBase.axisLabel, width: 155, overflow: 'truncate' }, axisTick: { show: false } },
+    series: [{
+      type: 'bar', barMaxWidth: 17, data: top.map(x => ({ value: x.money, itemStyle: { color: platformColor(x.platform), borderRadius: [0, 4, 4, 0] } })),
+      label: { show: true, position: 'right', color: '#4b5563', fontSize: 11, formatter: p => p.value.toFixed(0) }
+    }]
+  }, true);
+}
+function renderPlatform() {
+  const plats = uniq(U.map(x => x.platform));
+  const genres = uniq(U.map(x => x.genre));
+  const colors = { '真人': '#60a5fa', 'AI仿真人': '#7950f2', 'AI漫剧': '#f59f00' };
+  const series = genres.map((ge, i) => ({
+    name: ge, type: 'bar', stack: 'total', barMaxWidth: 34,
+    itemStyle: { color: colors[ge] || PLAT_COLORS[i % PLAT_COLORS.length] },
+    emphasis: { focus: 'series' },
+    data: plats.map(p => U.filter(x => x.platform === p && x.genre === ge).length)
+  }));
+  initChart('chartPlatform').setOption({
+    animationDuration: 550,
+    legend: { top: 2, textStyle: { color: '#6b7690', fontSize: 11 }, itemWidth: 12, itemHeight: 8 },
+    grid: { left: 8, right: 12, top: 38, bottom: 6, containLabel: true },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#fff', borderColor: '#e6eaf2', textStyle: { color: '#1b2436', fontSize: 12 } },
+    xAxis: { type: 'category', data: plats, ...axisBase, axisTick: { show: false }, axisLabel: { ...axisBase.axisLabel, interval: 0, rotate: plats.length > 7 ? 30 : 0 } },
+    yAxis: { type: 'value', ...axisBase, minInterval: 1, splitLine: { lineStyle: { color: '#f0f2f7' } } },
+    series
+  }, true);
+}
+function renderThemeAudience() {
+  const themes = groupSum(FB, 'theme');
+  const top = themes.slice(0, 7);
+  if (themes.length > 7) top.push({ name: '其他', value: themes.slice(7).reduce((s, x) => s + x.value, 0) });
+  const total = themes.reduce((s, x) => s + x.value, 0);
+  const palette = ['#3b5bdb','#7950f2','#12a594','#f59f00','#e5484d','#0ca678','#7048e8','#adb5bd'];
+  initChart('chartTheme').setOption({
+    animationDuration: 550,
+    color: palette,
+    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#e6eaf2', textStyle: { color: '#1b2436', fontSize: 12 }, formatter: p => `${esc(p.name)}<br/><b>${p.value.toFixed(0)} 万</b> · ${p.percent}%` },
+    legend: { type: 'scroll', orient: 'vertical', right: 0, top: 'center', itemWidth: 10, itemHeight: 8, textStyle: { color: '#6b7690', fontSize: 10.5 } },
+    series: [{
+      type: 'pie', radius: ['43%', '68%'], center: ['35%', '52%'], avoidLabelOverlap: true,
+      itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+      label: { show: false }, labelLine: { show: false },
+      data: top
+    }, {
+      type: 'pie', radius: ['33%', '33%'], center: ['35%', '52%'], silent: true,
+      label: { show: true, position: 'center', formatter: () => `{a|${total.toFixed(0)}}\n{b|万总消耗}`, rich: { a: { fontSize: 19, fontWeight: 700, color: '#1b2436' }, b: { fontSize: 11, color: '#6b7690', padding: [4,0,0,0] } } },
+      data: [{ value: 1, itemStyle: { color: 'transparent' } }]
+    }]
+  }, true);
+
+  const aud = groupSum(FB, 'audience');
+  const audTotal = aud.reduce((s, x) => s + x.value, 0);
+  const audColors = { '女频': '#e5484d', '男频': '#3b5bdb', '通频': '#adb5bd' };
+  initChart('chartAudience').setOption({
+    animationDuration: 550,
+    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#e6eaf2', textStyle: { color: '#1b2436', fontSize: 12 }, formatter: p => `${esc(p.name)}<br/><b>${p.value.toFixed(0)} 万</b> · ${p.percent}%` },
+    grid: { left: 2, right: 2, top: 26, bottom: 2 },
+    xAxis: { type: 'value', max: 100, show: false },
+    yAxis: { type: 'category', data: ['消耗占比'], show: false },
+    series: [{
+      type: 'bar', stack: 'a', barWidth: 30,
+      itemStyle: { color: '#dfe4ee' },
+      data: aud.map((x, i) => ({ value: audTotal ? x.value / audTotal * 100 : 0, itemStyle: { color: audColors[x.name] || PLAT_COLORS[i], borderRadius: i === 0 ? [5,0,0,5] : (i === aud.length-1 ? [0,5,5,0] : 0) } })),
+      label: { show: true, formatter: p => p.value >= 8 ? p.value.toFixed(1) + '%' : '', color: '#fff', fontSize: 11, fontWeight: 600 }
+    }]
+  }, true);
+  $('audienceLegend').innerHTML = aud.map(x => `<div><span>${esc(x.name)}</span><b>${x.value.toFixed(0)} 万 · ${audTotal ? (x.value/audTotal*100).toFixed(1) : '0.0'}%</b></div>`).join('') || '<div>暂无数据</div>';
+}
+function renderCountry() {
+  const items = groupSum(FB, 'country').slice(0, 15);
+  initChart('chartCountry').setOption({
+    animationDuration: 550,
+    grid: { left: 8, right: 50, top: 10, bottom: 8, containLabel: true },
+    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#e6eaf2', textStyle: { color: '#1b2436', fontSize: 12 }, formatter: p => `${esc(p.name)}<br/>总消耗：<b>${p.value.toFixed(0)} 万</b>` },
+    xAxis: { type: 'value', ...axisBase, splitLine: { lineStyle: { color: '#f0f2f7' } } },
+    yAxis: { type: 'category', data: items.map(x => x.name).reverse(), ...axisBase, axisTick: { show: false }, axisLabel: { ...axisBase.axisLabel, width: 72, overflow: 'truncate' } },
+    series: [{
+      type: 'bar', barMaxWidth: 15,
+      data: items.map(x => x.value).reverse(),
+      itemStyle: { color: new echarts.graphic.LinearGradient(0,0,1,0,[{offset:0,color:'#8fa2f5'},{offset:1,color:'#3b5bdb'}]), borderRadius: [0,4,4,0] },
+      label: { show: true, position: 'right', color: '#4b5563', fontSize: 11, formatter: p => p.value.toFixed(0) }
+    }]
+  }, true);
+}
+window.addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));
+
+/* ============================ 明细表 ============================ */
+const TABLE_META = {
+  buying: {
+    cols: [
+      { k:'name', t:'剧集名称', sort:false }, { k:'platform', t:'上线平台', sort:false },
+      { k:'releaseDate', t:'上线日期', sort:false }, { k:'country', t:'国家/地区', sort:false },
+      { k:'genre', t:'体裁', sort:false }, { k:'audience', t:'频', sort:false },
+      { k:'theme', t:'主题材', sort:false }, { k:'tags', t:'二级标签', sort:false },
+      { k:'money', t:'消耗总额(万)', sort:true }
+    ]
+  },
+  ranking: {
+    cols: [
+      { k:'name', t:'剧集名称', sort:false }, { k:'platform', t:'所属平台', sort:false },
+      { k:'listType', t:'榜单类型', sort:false }, { k:'country', t:'国家/地区', sort:false },
+      { k:'genre', t:'体裁', sort:false }, { k:'audience', t:'频', sort:false },
+      { k:'episodes', t:'集数', sort:true }, { k:'paid', t:'付费集', sort:false },
+      { k:'isNew', t:'新上榜', sort:false }
+    ]
+  }
+};
+function sortedRows(rows) {
+  const f = sortState.field, dir = sortState.dir === 'asc' ? 1 : -1;
+  if (!f) return rows;
+  return [...rows].sort((a, b) => {
+    const av = a[f], bv = b[f];
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+    return String(av ?? '').localeCompare(String(bv ?? '')) * dir;
+  });
+}
+function renderTable() {
+  const rows = sortedRows(currentTab === 'buying' ? FB : FR);
+  const cols = TABLE_META[currentTab].cols;
+  $('tableCount').textContent = rows.length + ' 条记录';
+  if (!rows.length) { $('detailTable').innerHTML = '<tbody><tr><td class="empty">当前筛选下没有匹配的剧集</td></tr></tbody>'; return; }
+  const head = '<thead><tr>' + cols.map(c => {
+    const sorted = sortState.field === c.k;
+    return `<th data-sort="${c.sort ? c.k : ''}" class="${sorted ? 'sorted' : ''}">${c.t}${c.sort ? `<span class="arrow">${sorted ? (sortState.dir === 'desc' ? '↓' : '↑') : '↕'}</span>` : ''}</th>`;
+  }).join('') + '</tr></thead>';
+  const body = rows.map((r, i) => {
+    let cells = '';
+    cols.forEach(c => {
+      if (c.k === 'name') {
+        const subs = [r.genre, r.theme].filter(Boolean).join(' · ');
+        cells += `<td class="name-cell">${esc(r.name)}${r.dual ? ' <span class="chip hot">双高爆款</span>' : ''}<span class="sub">${esc(subs)}</span></td>`;
+      } else if (c.k === 'platform') cells += `<td><span class="chip plat">${esc(r.platform)}</span></td>`;
+      else if (c.k === 'tags') cells += `<td>${(r.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</td>`;
+      else if (c.k === 'money') cells += `<td class="num">${r.money.toFixed(0)}</td>`;
+      else if (c.k === 'isNew') cells += `<td>${r.isNew ? '<span class="chip new">新上榜</span>' : '<span class="muted">—</span>'}</td>`;
+      else cells += `<td>${r[c.k] === null || r[c.k] === '' ? '<span class="muted">—</span>' : esc(r[c.k])}</td>`;
+    });
+    const detail = detailHTML(r, currentTab);
+    return `<tbody><tr class="row ${openRow === keyOf(r.name) + '|' + currentTab ? 'open' : ''}" data-key="${esc(keyOf(r.name))}" data-tab="${currentTab}" data-idx="${i}">${cells}</tr>` +
+      (openRow === keyOf(r.name) + '|' + currentTab ? `<tr class="detail-row"><td colspan="${cols.length}">${detail}</td></tr>` : '') + '</tbody>';
+  }).join('');
+  $('detailTable').innerHTML = head + body;
+  $('tableScroll').scrollTop = 0;
+}
+function detailHTML(r, tab) {
+  const intro = tab === 'ranking' ? r.intro : (r.intro || '');
+  const concept = r.concept || '—';
+  const paid = r.paid || '—';
+  const meta = [
+    ['平台', r.platform], ['体裁', r.genre], ['频', r.audience],
+    ['国家/地区', r.country], ['上线日期', r.releaseDate || '—'],
+    ['集数', r.episodes ?? '—'], ['付费集卡点', paid], ['主题材', r.theme || '—'],
+    ...(tab === 'buying' ? [['热门筛选', r.hotFilter || '—'], ['上线状态', r.status || '—']] : [['榜单类型', r.listType || '—'], ['上周期出现', r.isNew ? '否（本周新上榜）' : '是']])
+  ];
+  return `<div class="detail-box">
+    <div class="full"><h4>完整简介</h4><p>${esc(intro || '暂无简介')}</p></div>
+    <div class="full"><h4>核心高概念（强视效）</h4><p>${esc(concept)}</p></div>
+    <div class="full"><div class="detail-meta">${meta.map(([k,v]) => `<span>${esc(k)}：<b>${esc(v)}</b></span>`).join('')}</div></div>
+    <div class="full"><h4>标签</h4><div>${(r.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join('') || '<span class="muted">无</span>'}${r.dual ? ' <span class="chip hot">双高爆款 · 榜单与买量双命中</span>' : ''}</div></div>
+  </div>`;
+}
+
+/* ============================ 事件 ============================ */
+['fPlatform','fGenre','fAudience','fCountry','fSearch'].forEach(id => {
+  $(id).addEventListener(id === 'fSearch' ? 'input' : 'change', () => {
+    $('clearSearch').classList.toggle('show', !!$('fSearch').value);
+    openRow = null; renderAll();
+  });
+});
+$('clearSearch').addEventListener('click', () => { $('fSearch').value = ''; $('clearSearch').classList.remove('show'); openRow = null; renderAll(); });
+document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
+  currentTab = btn.dataset.tab; openRow = null; renderTable();
+}));
+$('sortSelect').addEventListener('change', e => {
+  const v = e.target.value;
+  sortState = v ? { field: v.split('_')[0] === 'consumption' ? 'money' : 'episodes', dir: v.endsWith('asc') ? 'asc' : 'desc' } : { field:'', dir:'desc' };
+  openRow = null; renderTable();
+});
+$('detailTable').addEventListener('click', e => {
+  const th = e.target.closest('th[data-sort]');
+  if (th && th.dataset.sort) {
+    const f = th.dataset.sort;
+    sortState = { field: f, dir: (sortState.field === f && sortState.dir === 'desc') ? 'asc' : 'desc' };
+    $('sortSelect').value = '';
+    openRow = null; renderTable(); return;
+  }
+  const tr = e.target.closest('tr.row');
+  if (tr) {
+    const id = keyOf(tr.dataset.key) + '|' + tr.dataset.tab;
+    openRow = openRow === id ? null : id;
+    renderTable();
+  }
+});
+$('importBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', e => handleFiles([...e.target.files]));
+$('restoreBtn').addEventListener('click', loadData);
+
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; $('dropOverlay').classList.add('show'); });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('dragleave', e => { dragDepth--; if (dragDepth <= 0) { dragDepth = 0; $('dropOverlay').classList.remove('show'); } });
+window.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; $('dropOverlay').classList.remove('show');
+  handleFiles([...e.dataTransfer.files]);
+});
+
+async function handleFiles(files) {
+  if (!files.length) return;
+  if (typeof XLSX === 'undefined') { alert('Excel 解析库未加载，请检查网络后刷新页面。'); return; }
+  const rank = [], buy = [];
+  for (const file of files) {
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+      wb.SheetNames.forEach(sn => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { defval: '' });
+        if (!rows.length) return;
+        const keys = Object.keys(rows[0]);
+        if (keys.includes('英文名') && keys.includes('所属平台') && keys.includes('榜单类型')) rank.push(...rows);
+        else if (keys.includes('英文名') && keys.includes('上线平台') && keys.includes('消耗总额')) buy.push(...rows);
+      });
+    } catch (err) { console.error(err); alert(`文件 ${file.name} 解析失败：${err.message}`); }
+  }
+  if (!rank.length && !buy.length) { alert('未识别到有效表格。请确保表头包含「英文名」以及榜单表/买量表的特征字段。'); return; }
+  const payload = {
+    meta: { ...(DATA?.meta || {}), generated_at: new Date().toLocaleString('zh-CN'),
+      ranking_source: rank.length ? files.map(f=>f.name).join('、') + '（本地导入）' : (DATA?.meta?.ranking_source || ''),
+      buying_source: buy.length ? files.map(f=>f.name).join('、') + '（本地导入）' : (DATA?.meta?.buying_source || ''),
+      ranking_rows: rank.length || DATA?.ranking?.length || 0,
+      buying_rows: buy.length || DATA?.buying?.length || 0 },
+    ranking: rank.length ? rank : (DATA?.ranking || []),
+    buying: buy.length ? buy : (DATA?.buying || [])
+  };
+  DATA = normalizePayload(payload);
+  localMode = true;
+  $('banner').classList.add('show');
+  $('stamp').innerHTML = '<b>本地临时预览</b><br>' + esc(payload.meta.generated_at);
+  $('srcRanking').textContent = payload.meta.ranking_source;
+  $('srcBuying').textContent = payload.meta.buying_source;
+  $('srcTime').textContent = payload.meta.generated_at;
+  fillFilters(); openRow = null; renderAll();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+loadData();
+</script>
+</body>
+</html>
